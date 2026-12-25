@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#07131d" />
+    <meta
+      name="description"
+      content="Pelagia — an endless alien ocean, sky, and deep-sea leviathan voyage. Steer with Maker Hooks, ignite bow supercavitation, breach into volumetric clouds, cook, caretake, build your dorsal base, and capture the cosmos."
+    />
+    <title>Pelagia — Endless Ocean &amp; Sky Leviathan</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23082032'/%3E%3Cpath d='M6 20c5-1 8-8 14-8 3 0 5 2 6 4-3 1-5 4-10 5s-7 1-10-1z' fill='%236ee2d4'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <canvas id="pelagia-canvas" aria-label="Pelagia 3D ocean world"></canvas>
+
+    <!-- Title Overlay over live animated ocean -->
+    <section id="title-overlay" class="overlay-screen" aria-label="Pelagia title screen">
+      <div class="title-scrim"></div>
+      <div class="title-content">
+        <p class="title-kicker">Endless Pelagic Voyage</p>
+        <h1 class="title-heading">PELAGIA</h1>
+        <p class="title-subtitle">
+          Command a Tulkun-prowed sky leviathan across an infinite living ocean.<br />
+          Carve with Maker Hooks, ignite supercavitation beneath the waves, and breach into ringed-world clouds.
+        </p>
+        <button id="btn-start" class="btn-primary-hero" type="button">Take the Reins</button>
+        <div class="title-controls-grid" aria-label="Controls overview">
+          <div class="ctrl-hint"><kbd>LMB</kbd><span>Left Hook</span></div>
+          <div class="ctrl-hint"><kbd>RMB</kbd><span>Right Hook</span></div>
+          <div class="ctrl-hint"><kbd>Both / Space</kbd><span>Breach &amp; Climb</span></div>
+          <div class="ctrl-hint"><kbd>W / Scroll</kbd><span>Surge &amp; Supercav</span></div>
+          <div class="ctrl-hint"><kbd>S / Shift</kbd><span>Dive &amp; Brake</span></div>
+          <div class="ctrl-hint"><kbd>F</kbd><span>Anchor &amp; Camp</span></div>
+          <div class="ctrl-hint"><kbd>E</kbd><span>Whale Sonar</span></div>
+          <div class="ctrl-hint"><kbd>P</kbd><span>Photo Mode</span></div>
+          <div class="ctrl-hint"><kbd>V</kbd><span>Shift Weather</span></div>
+          <div class="ctrl-hint"><kbd>Phone</kbd><span>Dual Touch Reins</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main In-Game Minimal HUD -->
+    <div id="hud-root" class="hud-root hidden" aria-live="polite">
+      <!-- Maker Hook Tension Arcs (screen edges) -->
+      <div id="rein-arc-left" class="rein-arc rein-arc-left" aria-hidden="true">
+        <svg viewBox="0 0 80 300" preserveAspectRatio="none">
+          <path class="rein-track" d="M 68 18 C 12 90, 12 210, 68 282" />
+          <path id="rein-fill-left" class="rein-fill" d="M 68 18 C 12 90, 12 210, 68 282" />
+        </svg>
+        <span class="rein-label">L</span>
+      </div>
+      <div id="rein-arc-right" class="rein-arc rein-arc-right" aria-hidden="true">
+        <svg viewBox="0 0 80 300" preserveAspectRatio="none">
+          <path class="rein-track" d="M 12 18 C 68 90, 68 210, 12 282" />
+          <path id="rein-fill-right" class="rein-fill" d="M 12 18 C 68 90, 68 210, 12 282" />
+        </svg>
+        <span class="rein-label">R</span>
+      </div>
+
+      <!-- Top Left: Weather & Compass -->
+      <header class="hud-top-left">
+        <div id="weather-badge" class="glass-chip weather-badge">
+          <div class="weather-row">
+            <span id="weather-name" class="weather-name">Pelagic Sunbreak</span>
+            <span id="realm-pill" class="realm-tag">SEA</span>
+          </div>
+          <div class="weather-progress-track">
+            <div id="weather-progress-fill" class="weather-progress-fill"></div>
+          </div>
+          <div class="voyage-stats">
+            <span id="stat-distance">0.0 nm</span>
+            <span class="sep">&middot;</span>
+            <span id="stat-bond">Bond I</span>
+            <span class="sep">&middot;</span>
+            <span id="stat-nodes">0 gathered</span>
+          </div>
+        </div>
+
+        <div id="compass-bar" class="compass-bar" aria-label="Heading compass">
+          <div id="compass-strip" class="compass-strip"></div>
+          <div id="compass-sanctuary-pip" class="compass-pip hidden" title="Nearest Sanctuary"></div>
+          <div class="compass-center-mark"></div>
+        </div>
+      </header>
+
+      <!-- Top Right: Minimal Action Bar -->
+      <nav class="hud-top-right" aria-label="Voyage actions">
+        <button id="btn-camp" class="icon-btn" type="button" title="Dorsal Base, Cooking & Caretaking (B)">
+          <svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.3 5.9.8-4.2 4.1 1 5.8L12 16.2 6.7 19l1-5.8-4.2-4.1 5.9-.8z"/></svg>
+          <span>Base</span>
+        </button>
+        <button id="btn-anchor" class="icon-btn" type="button" title="Anchor / Depart (F)">
+          <svg viewBox="0 0 24 24"><path d="M12 3a2 2 0 110 4 2 2 0 010-4zm0 4v14m0 0c-4.5 0-7.5-3-7.5-6.5h2.5m5 6.5c4.5 0 7.5-3 7.5-6.5H17M8.5 11h7"/></svg>
+          <span id="label-anchor">Anchor</span>
+        </button>
+        <button id="btn-sonar" class="icon-btn" type="button" title="Whale-Song Sonar (E)">
+          <svg viewBox="0 0 24 24"><path d="M12 12m-2 0a2 2 0 104 0 2 2 0 10-4 0M7.8 7.8a6 6 0 018.4 0M7.8 16.2a6 6 0 010-8.4m8.4 8.4a6 6 0 000-8.4M4.9 4.9a10 10 0 0114.2 0M4.9 19.1a10 10 0 0014.2 0"/></svg>
+        </button>
+        <button id="btn-camera" class="icon-btn" type="button" title="Cycle Camera (C)">
+          <svg viewBox="0 0 24 24"><path d="M3 7h4l2-2h6l2 2h4v12H3zM12 10a3.5 3.5 0 100 7 3.5 3.5 0 000-7z"/></svg>
+        </button>
+        <button id="btn-photo" class="icon-btn" type="button" title="Photo Mode (P)">
+          <svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM8 14l3-3 3 3 2-2 4 4M9 9.5a1 1 0 100 2 1 1 0 000-2z"/></svg>
+        </button>
+        <button id="btn-weather" class="icon-btn" type="button" title="Shift Weather Front (V)">
+          <svg viewBox="0 0 24 24"><path d="M6.5 16a4 4 0 01-.4-8 5.5 5.5 0 0110.6-1.5A4.2 4.2 0 0118 16zM9 19l-1 2m4-2l-1 2m4-2l-1 2"/></svg>
+        </button>
+        <button id="btn-settings" class="icon-btn" type="button" title="Settings">
+          <svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zm0-5v2m0 13v2m8.5-8.5h-2m-13 0h-2m15-6l-1.4 1.4M6.9 17.1L5.5 18.5m13-1.4l-1.4-1.4M6.9 6.9L5.5 5.5"/></svg>
+        </button>
+      </nav>
+
+      <!-- Subtle Sanctuary Proximity / Prompt Banner -->
+      <div id="sanctuary-prompt" class="sanctuary-prompt hidden">
+        <span id="sanctuary-prompt-title" class="sanctuary-prompt-title">Coral Atoll Sanctuary</span>
+        <span id="sanctuary-prompt-sub" class="sanctuary-prompt-sub">Press F or tap Anchor to settle, harvest &amp; camp</span>
+      </div>
+
+      <!-- Supercavitation Alert -->
+      <div id="cavitation-indicator" class="cavitation-indicator hidden" aria-hidden="true">
+        SUPERCAVITATION
+      </div>
+
+      <!-- Toast Stack -->
+      <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+      <!-- Bottom Center Telemetry -->
+      <footer class="hud-bottom-center">
+        <div id="buff-chip" class="buff-chip hidden"></div>
+        <div class="telemetry-bar">
+          <div class="tele-stat">
+            <span id="telemetry-speed" class="tele-value">24</span>
+            <span class="tele-unit">KTS</span>
+          </div>
+          <div class="tele-center">
+            <span id="telemetry-state" class="tele-state">SKIM</span>
+            <div class="meter-row">
+              <span class="meter-tag">STM</span>
+              <div class="meter-track"><div id="stamina-bar" class="meter-fill stamina-fill"></div></div>
+            </div>
+            <div class="meter-row">
+              <span class="meter-tag">VIT</span>
+              <div class="meter-track"><div id="vitality-bar" class="meter-fill vitality-fill"></div></div>
+            </div>
+          </div>
+          <div class="tele-stat right">
+            <span id="telemetry-alt" class="tele-value">+0</span>
+            <span class="tele-unit">M</span>
+          </div>
+        </div>
+        <div id="hint-line" class="hint-line">
+          LMB / RMB Steer &middot; Both / Space Breach &middot; W Surge &middot; S Dive &middot; F Anchor
+        </div>
+      </footer>
+    </div>
+
+    <!-- Mobile / Touch Dual Rein Controls -->
+    <div id="touch-controls" class="touch-controls hidden" aria-label="Touch steering controls">
+      <div id="touch-left-rein" class="touch-paddle touch-left" role="button" aria-label="Left Maker Hook">
+        <span class="paddle-arrow">▲ Surge</span>
+        <span class="paddle-title">L HOOK</span>
+        <span class="paddle-arrow">▼ Dive</span>
+      </div>
+      <div id="touch-right-rein" class="touch-paddle touch-right" role="button" aria-label="Right Maker Hook">
+        <span class="paddle-arrow">▲ Surge</span>
+        <span class="paddle-title">R HOOK</span>
+        <span class="paddle-arrow">▼ Dive</span>
+      </div>
+      <button id="touch-breach-btn" class="touch-mini-btn touch-breach" type="button">Breach</button>
+    </div>
+
+    <!-- Dorsal Camp / Cook / Caretake / Base Drawer -->
+    <aside id="camp-drawer" class="camp-drawer hidden" aria-label="Dorsal Camp and Base">
+      <div class="drawer-header">
+        <div>
+          <p class="drawer-kicker" id="camp-location-label">Drifting on Open Sea</p>
+          <h2 class="drawer-title">Leviathan Saddle</h2>
+        </div>
+        <button id="btn-close-camp" class="icon-close" type="button" aria-label="Close Dorsal Camp">&times;</button>
+      </div>
+
+      <div class="drawer-tabs" role="tablist">
+        <button class="tab-btn active" data-tab="harvest" type="button" role="tab">Harvest</button>
+        <button class="tab-btn" data-tab="cook" type="button" role="tab">Galley</button>
+        <button class="tab-btn" data-tab="caretake" type="button" role="tab">Caretake</button>
+        <button class="tab-btn" data-tab="base" type="button" role="tab">Dorsal Base</button>
+      </div>
+
+      <div class="drawer-body">
+        <!-- Tab 1: Harvest & Inventory -->
+        <section id="tab-harvest" class="tab-panel active">
+          <div class="section-intro">
+            <p id="harvest-status-text">Use Left or Right Click to cast Maker Hooks at glowing clusters around you, or reel directly below.</p>
+            <div class="action-row">
+              <button id="btn-reel-left" class="btn-secondary" type="button">Reel Port (LMB)</button>
+              <button id="btn-reel-right" class="btn-secondary" type="button">Reel Starboard (RMB)</button>
+            </div>
+          </div>
+          <h3 class="sub-heading">Cargo Hold</h3>
+          <div id="inventory-grid" class="resource-list"></div>
+          <h3 class="sub-heading">Active Meals</h3>
+          <div id="meals-list" class="meals-list"></div>
+        </section>
+
+        <!-- Tab 2: Galley Cooking (Genshin-style timing minigame) -->
+        <section id="tab-cook" class="tab-panel hidden">
+          <p class="section-intro">Select a recipe and strike the simmering flame in the gold sweet spot for a <strong>Delicious</strong> voyage buff.</p>
+          <div id="cooking-minigame" class="cooking-box hidden">
+            <div class="cooking-header">
+              <span id="cooking-recipe-name">Pelagic Broth</span>
+              <span id="cooking-result-badge" class="cooking-badge">Simmering</span>
+            </div>
+            <div class="cooking-bar-wrap">
+              <div id="cooking-sweet-zone" class="cooking-sweet-zone"></div>
+              <div id="cooking-perfect-zone" class="cooking-perfect-zone"></div>
+              <div id="cooking-needle" class="cooking-needle"></div>
+            </div>
+            <div class="action-row">
+              <button id="btn-cook-stop" class="btn-primary-small" type="button">Plate Now!</button>
+              <button id="btn-cook-cancel" class="btn-ghost" type="button">Cancel</button>
+            </div>
+          </div>
+          <div id="recipe-list" class="card-list"></div>
+        </section>
+
+        <!-- Tab 3: Caretaking & Bond (Hogwarts Legacy-inspired) -->
+        <section id="tab-caretake" class="tab-panel hidden">
+          <div class="bond-summary">
+            <div class="bond-top">
+              <span id="bond-level-title" class="bond-title">Bond Level 1 — Acquainted</span>
+              <span id="bond-xp-text" class="bond-xp">0 / 100 XP</span>
+            </div>
+            <div class="meter-track tall"><div id="bond-xp-bar" class="meter-fill bond-fill"></div></div>
+            <div class="care-meters">
+              <div class="care-stat">
+                <span>Cleanliness</span>
+                <div class="meter-track"><div id="cleanliness-bar" class="meter-fill clean-fill"></div></div>
+                <span id="barnacle-count" class="care-meta">0 barnacles</span>
+              </div>
+              <div class="care-stat">
+                <span>Vitality</span>
+                <div class="meter-track"><div id="care-vitality-bar" class="meter-fill vitality-fill"></div></div>
+                <span id="care-vitality-text" class="care-meta">100%</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="care-actions">
+            <button id="btn-brush" class="btn-action-card" type="button">
+              <strong>Brush Barnacles</strong>
+              <span>Clear hull plates &amp; restore bioluminescent sheen</span>
+            </button>
+            <button id="btn-sing" class="btn-action-card" type="button">
+              <strong>Harmonize Song</strong>
+              <span>Call with Tulkun resonance &amp; calm the seas</span>
+            </button>
+          </div>
+
+          <h3 class="sub-heading">Feed Cooked Meal</h3>
+          <div id="feed-list" class="meals-list"></div>
+
+          <h3 class="sub-heading">Bioluminescent Morph</h3>
+          <div id="palette-list" class="palette-row"></div>
+        </section>
+
+        <!-- Tab 4: Mobile Dorsal Base Upgrades -->
+        <section id="tab-base" class="tab-panel hidden">
+          <p class="section-intro">Every module is physically constructed aboard the leviathan's armored saddle and stays with you forever across the endless ocean.</p>
+          <div id="base-modules-list" class="card-list"></div>
+        </section>
+      </div>
+    </aside>
+
+    <!-- Photo Mode Studio Overlay -->
+    <section id="photo-overlay" class="photo-overlay hidden" aria-label="Photo mode studio">
+      <div class="photo-top">
+        <div class="photo-status">
+          <span class="photo-dot"></span>
+          <span>TIME FROZEN &middot; Drag to Orbit &middot; Scroll / Pinch to Zoom</span>
+        </div>
+        <div class="photo-top-actions">
+          <button id="btn-photo-album" class="btn-secondary" type="button">Album (<span id="album-count">0</span>)</button>
+          <button id="btn-photo-snap" class="btn-primary-small" type="button">Capture PNG</button>
+          <button id="btn-photo-exit" class="btn-ghost" type="button">Exit (Esc)</button>
+        </div>
+      </div>
+
+      <div class="photo-controls-panel">
+        <div class="photo-control">
+          <label for="pm-fov">FOV <span id="pm-fov-val">58°</span></label>
+          <input id="pm-fov" type="range" min="28" max="95" value="58" />
+        </div>
+        <div class="photo-control">
+          <label for="pm-roll">Roll <span id="pm-roll-val">0°</span></label>
+          <input id="pm-roll" type="range" min="-28" max="28" value="0" />
+        </div>
+        <div class="photo-control">
+          <label for="pm-sun">Sun Elevation <span id="pm-sun-val">Auto</span></label>
+          <input id="pm-sun" type="range" min="-1" max="75" value="28" />
+        </div>
+        <div class="photo-control">
+          <label for="pm-bloom">Bloom <span id="pm-bloom-val">0.65</span></label>
+          <input id="pm-bloom" type="range" min="0" max="1.6" step="0.05" value="0.65" />
+        </div>
+        <div class="photo-control">
+          <label for="pm-vignette">Vignette <span id="pm-vignette-val">0.28</span></label>
+          <input id="pm-vignette" type="range" min="0" max="0.85" step="0.02" value="0.28" />
+        </div>
+        <div class="photo-control">
+          <label for="pm-grain">Film Grain <span id="pm-grain-val">0.03</span></label>
+          <input id="pm-grain" type="range" min="0" max="0.16" step="0.01" value="0.03" />
+        </div>
+        <div class="photo-control">
+          <label for="pm-weather">Weather</label>
+          <select id="pm-weather">
+            <option value="-1">Current Live</option>
+            <option value="0">Pelagic Sunbreak</option>
+            <option value="1">Saffron Mist</option>
+            <option value="2">Monsoon Squall</option>
+            <option value="3">Gas-Giant Eclipse</option>
+            <option value="4">Ion Gale</option>
+          </select>
+        </div>
+        <div class="photo-control">
+          <label for="pm-pose">Leviathan Pose</label>
+          <select id="pm-pose">
+            <option value="current">Current Frame</option>
+            <option value="unfurl">Wings Unfurled</option>
+            <option value="arch">Breaching Arch</option>
+            <option value="biolume">Biolume Flare</option>
+          </select>
+        </div>
+        <div class="photo-control">
+          <label for="pm-filter">Color Grade</label>
+          <select id="pm-filter">
+            <option value="0">Natural</option>
+            <option value="1">Pandora Vivid</option>
+            <option value="2">Golden Cinema</option>
+            <option value="3">Biolume Dream</option>
+            <option value="4">Obsidian Storm</option>
+          </select>
+        </div>
+        <label class="photo-checkbox">
+          <input id="pm-hide-rider" type="checkbox" />
+          <span>Hide Rider</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- Photo Album Modal -->
+    <section id="album-modal" class="modal-backdrop hidden" aria-label="Voyage photo album">
+      <div class="modal-card">
+        <div class="drawer-header">
+          <div>
+            <p class="drawer-kicker">Saved Captures</p>
+            <h2 class="drawer-title">Voyage Album</h2>
+          </div>
+          <button id="btn-close-album" class="icon-close" type="button" aria-label="Close Album">&times;</button>
+        </div>
+        <div id="album-grid" class="album-grid"></div>
+      </div>
+    </section>
+
+    <!-- Settings Popover -->
+    <aside id="settings-popover" class="settings-popover hidden" aria-label="Settings">
+      <div class="settings-row">
+        <label for="set-quality">Graphics Preset</label>
+        <select id="set-quality">
+          <option value="ultra">Ray-Marched Ultra</option>
+          <option value="high" selected>High</option>
+          <option value="balanced">Laptop Balanced</option>
+        </select>
+      </div>
+      <div class="settings-row">
+        <label for="set-weather-pace">Weather Pace</label>
+        <select id="set-weather-pace">
+          <option value="50" selected>Frequent (50s)</option>
+          <option value="90">Relaxed (90s)</option>
+          <option value="0">Locked</option>
+        </select>
+      </div>
+      <div class="settings-row">
+        <label for="set-volume">Audio Volume <span id="set-volume-val">70%</span></label>
+        <input id="set-volume" type="range" min="0" max="1" step="0.05" value="0.7" />
+      </div>
+      <label class="settings-toggle">
+        <input id="set-mute" type="checkbox" />
+        <span>Mute Sound</span>
+      </label>
+      <label class="settings-toggle">
+        <input id="set-touch" type="checkbox" />
+        <span>Show Touch Controls</span>
+      </label>
+      <button id="btn-reset-save" class="btn-danger-ghost" type="button">Reset Voyage Save</button>
+    </aside>
+
+    <!-- Camera Flash -->
+    <div id="photo-flash" class="photo-flash" aria-hidden="true"></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
