@@ -1,6 +1,6 @@
 import { CREATURE_PALETTES } from '../creature/LeviathanMesh.js';
 import { RESOURCE_META } from '../world/WorldStreamer.js';
-import { RECIPES, BASE_MODULES } from '../gameplay/ResourceSystem.js';
+import { RECIPES, BASE_MODULES, CODEX_ENTRIES } from '../gameplay/ResourceSystem.js';
 
 function roman(n) {
   const map = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
@@ -70,6 +70,10 @@ export class HudController {
       strip.appendChild(el);
     }
     this._compassEls = Array.from(strip.children);
+    this._threatPipEls = Array.from(document.querySelectorAll('#compass-bar .compass-threat-pip'));
+    this._bossArmorMax = -1;
+    this._bossArmorPipEls = [];
+    this._biomeTimer = null;
     this._lastText = {};
   }
 
@@ -102,6 +106,7 @@ export class HudController {
     this.$('btn-camp').addEventListener('click', () => this.toggleCamp());
     this.$('btn-close-camp').addEventListener('click', () => this.setCampOpen(false));
     this.$('btn-anchor').addEventListener('click', () => this.cb.onAnchorToggle?.());
+    this.$('btn-challenge').addEventListener('click', () => this.cb.onChallenge?.());
     this.$('btn-sonar').addEventListener('click', () => this.cb.onSonar?.());
     this.$('btn-camera').addEventListener('click', () => this.cb.onCameraCycle?.());
     this.$('btn-weather').addEventListener('click', () => this.cb.onWeatherShift?.());
@@ -122,6 +127,7 @@ export class HudController {
       }
     });
     this.$('set-quality').addEventListener('change', (e) => this.cb.onQualityChange?.(e.target.value));
+    this.$('set-voyage-mode').addEventListener('change', (e) => this.cb.onVoyageModeChange?.(e.target.value));
     this.$('set-weather-pace').addEventListener('change', (e) => this.cb.onWeatherPaceChange?.(Number(e.target.value)));
     this.$('set-volume').addEventListener('input', (e) => {
       const v = Number(e.target.value);
@@ -212,6 +218,28 @@ export class HudController {
     this.cb.onCampStateChange?.(open, this.activeTab);
   }
 
+  setVoyageModeUI(mode) {
+    const sel = this.$('set-voyage-mode');
+    if (sel) sel.value = mode;
+  }
+
+  showBiomeBanner(name, subtitle) {
+    if (this.photoMode) return;
+    const banner = this.$('biome-banner');
+    if (!banner) return;
+    this.$('biome-banner-title').textContent = name;
+    this.$('biome-banner-sub').textContent = subtitle || '';
+    banner.classList.remove('hidden', 'showing');
+    void banner.offsetWidth;
+    banner.classList.add('showing');
+    if (this._biomeTimer) clearTimeout(this._biomeTimer);
+    this._biomeTimer = setTimeout(() => {
+      banner.classList.remove('showing');
+      banner.classList.add('hidden');
+      this._biomeTimer = null;
+    }, 3500);
+  }
+
   setPhotoMode(active) {
     this.photoMode = active;
     document.body.dataset.mode = active ? 'photo' : 'play';
@@ -221,6 +249,15 @@ export class HudController {
       this.setCampOpen(false);
       this.$('settings-popover').classList.add('hidden');
       this.$('touch-controls').classList.add('hidden');
+      this.$('boss-hud')?.classList.add('hidden');
+      this.$('biome-banner')?.classList.add('hidden');
+      this.$('biome-banner')?.classList.remove('showing');
+      this.$('tether-warning')?.classList.add('hidden');
+      document.body.classList.remove('has-boss');
+      if (this._biomeTimer) {
+        clearTimeout(this._biomeTimer);
+        this._biomeTimer = null;
+      }
     } else if (this.$('set-touch').checked) {
       this.$('touch-controls').classList.remove('hidden');
     }
@@ -456,6 +493,27 @@ export class HudController {
       }
       modList.appendChild(card);
     }
+
+    // 5. Pelagic Field Guide / Codex
+    const codexList = this.$('codex-list');
+    if (codexList) {
+      const unlocked = new Set(Array.isArray(st.codex) ? st.codex : ['tulkun_leviathan']);
+      this.$('codex-slain-count').textContent = String(st.leviathansSlain || 0);
+      this.$('codex-progress').textContent = `${unlocked.size} / ${CODEX_ENTRIES.length}`;
+      codexList.innerHTML = '';
+      for (const entry of CODEX_ENTRIES) {
+        const known = unlocked.has(entry.id);
+        const card = document.createElement('div');
+        card.className = `item-card codex-card ${known ? '' : 'locked'}`;
+        card.innerHTML = `
+          <div class="item-card-top">
+            <span class="item-title">${known ? entry.title : '???'}</span>
+            <span class="codex-cat">${known ? entry.category : 'Undiscovered'}</span>
+          </div>
+          <p class="item-desc">${known ? entry.text : 'Explore Pelagia’s trenches, skies, and rival encounters to record this field entry.'}</p>`;
+        codexList.appendChild(card);
+      }
+    }
   }
 
   _setText(id, text) {
@@ -464,8 +522,9 @@ export class HudController {
     this.$(id).textContent = text;
   }
 
-  updateFrame(physics, weatherDir, input, resourceSys, nearestSanctuary) {
+  updateFrame(physics, weatherDir, input, resourceSys, nearestSanctuary, combat = {}) {
     if (this.photoMode) return;
+    const { boss = null, threatPips = [], isTethered = false } = combat;
 
     this._setText('weather-name', weatherDir.getTargetName());
     this.$('weather-progress-fill').style.width = `${(weatherDir.getCycleProgress() * 100).toFixed(1)}%`;
@@ -497,6 +556,54 @@ export class HudController {
     this.$('stamina-bar').style.width = `${Math.max(0, Math.min(100, (physics.stamina / physics.maxStamina) * 100))}%`;
     this.$('vitality-bar').style.width = `${Math.max(0, Math.min(100, physics.vitality))}%`;
     this.$('cavitation-indicator').classList.toggle('hidden', physics.cavitationLevel < 0.2);
+    this.$('tether-warning')?.classList.toggle('hidden', !isTethered);
+
+    // Top-Center Apex Boss HUD
+    const bossHud = this.$('boss-hud');
+    if (bossHud) {
+      if (boss) {
+        bossHud.classList.remove('hidden');
+        document.body.classList.add('has-boss');
+        this._setText('boss-name', boss.name || 'Apex Rival');
+        this._setText('boss-title', boss.title || 'Leviathan Predator');
+        const hpPct = boss.maxHp > 0 ? Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100)) : 0;
+        this.$('boss-hp-fill').style.width = `${hpPct.toFixed(1)}%`;
+
+        const maxArmor = Math.max(0, boss.maxArmor || 0);
+        if (maxArmor !== this._bossArmorMax) {
+          this._bossArmorMax = maxArmor;
+          const wrap = this.$('boss-armor-pips');
+          wrap.innerHTML = '';
+          this._bossArmorPipEls = [];
+          for (let i = 0; i < maxArmor; i++) {
+            const pEl = document.createElement('span');
+            pEl.className = 'boss-armor-pip';
+            wrap.appendChild(pEl);
+            this._bossArmorPipEls.push(pEl);
+          }
+        }
+        for (let i = 0; i < this._bossArmorPipEls.length; i++) {
+          this._bossArmorPipEls[i].classList.toggle('broken', i >= (boss.armor || 0));
+        }
+
+        const tag = this.$('boss-status-tag');
+        if (boss.stunned) {
+          tag.className = 'boss-status-tag stunned';
+          this._setText('boss-status-tag', 'STUNNED · RAM / HOOK');
+        } else if ((boss.telegraph || 0) > 0.12) {
+          tag.className = 'boss-status-tag telegraph';
+          this._setText('boss-status-tag', 'TELEGRAPH · SONAR (E)');
+        } else if (boss.status) {
+          tag.className = 'boss-status-tag';
+          this._setText('boss-status-tag', String(boss.status).toUpperCase());
+        } else {
+          tag.className = 'boss-status-tag hidden';
+        }
+      } else {
+        bossHud.classList.add('hidden');
+        document.body.classList.remove('has-boss');
+      }
+    }
 
     // Buff chip
     const buffEl = this.$('buff-chip');
@@ -536,6 +643,26 @@ export class HudController {
       pip.style.left = `${Math.max(8, Math.min(width - 8, width * 0.5 + (bDelta / 95) * (width * 0.5)))}px`;
     } else {
       pip.classList.add('hidden');
+    }
+
+    // Compass threat pips (pool of 6, bosses prioritized)
+    const sortedThreats = threatPips.length > 0
+      ? [...threatPips].sort((a, b) => (b.isBoss ? 1 : 0) - (a.isBoss ? 1 : 0) || (a.dist || 0) - (b.dist || 0))
+      : [];
+    for (let i = 0; i < this._threatPipEls.length; i++) {
+      const el = this._threatPipEls[i];
+      const tp = sortedThreats[i];
+      if (!tp) {
+        el.classList.add('hidden');
+        continue;
+      }
+      const bRad = Math.atan2(-(tp.x - physics.position.x), -(tp.z - physics.position.z));
+      let bDelta = ((-bRad * 180) / Math.PI + 3600) % 360 - headingDeg;
+      if (bDelta > 180) bDelta -= 360;
+      if (bDelta < -180) bDelta += 360;
+      el.classList.remove('hidden');
+      el.classList.toggle('boss', Boolean(tp.isBoss));
+      el.style.left = `${Math.max(7, Math.min(width - 7, width * 0.5 + (bDelta / 95) * (width * 0.5)))}px`;
     }
 
     // Sanctuary proximity prompt

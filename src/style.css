@@ -10,6 +10,7 @@
   --accent-sea: #6ee2d4;
   --accent-amber: #f2bb72;
   --accent-coral: #ea8870;
+  --accent-crimson: #ea6b58;
   --accent-emerald: #63d79f;
   --font-display: 'Cinzel', Georgia, serif;
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -368,6 +369,27 @@ body {
   transform: translate(-50%, -50%);
 }
 
+.compass-threat-pip {
+  position: absolute;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-coral);
+  box-shadow: 0 0 6px rgba(234, 136, 112, 0.65);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.compass-threat-pip.boss {
+  width: 9px;
+  height: 9px;
+  background: var(--accent-crimson);
+  border: 1px solid rgba(255, 232, 224, 0.65);
+  box-shadow: 0 0 8px rgba(234, 107, 88, 0.85);
+  z-index: 2;
+}
+
 .compass-center-mark {
   position: absolute;
   left: 50%;
@@ -389,12 +411,13 @@ body {
   pointer-events: auto;
   flex-wrap: wrap;
   justify-content: flex-end;
-  max-width: 56vw;
+  max-width: 58vw;
 }
 
 .icon-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   height: 36px;
   padding: 0 11px;
@@ -408,6 +431,16 @@ body {
   font-weight: 500;
   cursor: pointer;
   transition: background 0.18s ease, border-color 0.18s ease, transform 0.15s ease;
+}
+
+.icon-btn-challenge {
+  border-color: rgba(234, 107, 88, 0.34);
+  color: #f9dbd5;
+}
+
+.icon-btn-challenge:hover {
+  background: rgba(88, 30, 28, 0.72);
+  border-color: rgba(234, 107, 88, 0.62);
 }
 
 .icon-btn svg {
@@ -432,7 +465,186 @@ body {
   color: #f4fcfb;
 }
 
-/* Sanctuary Prompt */
+/* Top-Center Apex Boss HUD */
+.boss-hud {
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, calc(100vw - 32px));
+  padding: 10px 16px 11px;
+  border-radius: var(--radius-md);
+  background: rgba(12, 16, 22, 0.74);
+  border: 1px solid rgba(234, 107, 88, 0.32);
+  backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.36);
+  pointer-events: none;
+  z-index: 23;
+}
+
+.boss-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.boss-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.boss-name {
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: #f9ebe8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.boss-title {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(234, 136, 112, 0.85);
+}
+
+.boss-status-tag {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  border: 1px solid rgba(234, 107, 88, 0.45);
+  background: rgba(234, 107, 88, 0.16);
+  color: #fbd0c8;
+}
+
+.boss-status-tag.telegraph {
+  border-color: rgba(234, 107, 88, 0.82);
+  background: rgba(164, 42, 34, 0.55);
+  color: #fff0ed;
+  animation: pulseSoft 0.42s ease-in-out infinite alternate;
+}
+
+.boss-status-tag.stunned {
+  border-color: rgba(242, 187, 114, 0.72);
+  background: rgba(138, 102, 34, 0.44);
+  color: #fbe6be;
+}
+
+.boss-bar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.boss-hp-track {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.boss-hp-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b83b32, #ea6b58 70%, #f2a272);
+  transition: width 0.14s ease-out;
+}
+
+.boss-armor-pips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.boss-armor-pip {
+  width: 11px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--accent-amber);
+  border: 1px solid rgba(255, 240, 212, 0.55);
+  transform: skewX(-16deg);
+  transition: background 0.2s ease, opacity 0.2s ease, border-color 0.2s ease;
+}
+
+.boss-armor-pip.broken {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.18);
+  opacity: 0.45;
+}
+
+/* Biome Discovery Banner */
+.biome-banner {
+  position: fixed;
+  top: 24%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  pointer-events: none;
+  z-index: 22;
+  opacity: 0;
+}
+
+.biome-banner.showing {
+  animation: biomeFade 3.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.biome-banner-rule {
+  width: min(260px, 60vw);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(226, 244, 246, 0.42), transparent);
+}
+
+.biome-banner-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.08rem, 2.5vw, 1.52rem);
+  font-weight: 500;
+  letter-spacing: 0.24em;
+  padding-left: 0.24em;
+  color: #f3fbfc;
+  text-transform: uppercase;
+  text-shadow: 0 6px 24px rgba(0, 0, 0, 0.72);
+  white-space: nowrap;
+}
+
+.biome-banner-sub {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(242, 187, 114, 0.88);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.75);
+}
+
+@keyframes biomeFade {
+  0% { opacity: 0; transform: translate(-50%, 10px); }
+  16% { opacity: 1; transform: translate(-50%, 0); }
+  78% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, -8px); }
+}
+
+/* Subtle Sanctuary Prompt */
 .sanctuary-prompt {
   position: fixed;
   top: 20%;
@@ -460,6 +672,26 @@ body {
 .sanctuary-prompt-sub {
   font-size: 0.74rem;
   color: var(--ink-secondary);
+}
+
+/* Harpoon Tether Warning */
+.tether-warning {
+  position: fixed;
+  bottom: 136px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgba(62, 18, 18, 0.78);
+  border: 1px solid rgba(234, 107, 88, 0.56);
+  backdrop-filter: blur(12px);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+  color: #fde0da;
+  white-space: nowrap;
+  z-index: 24;
+  animation: pulseSoft 0.55s ease-in-out infinite alternate;
 }
 
 /* Supercavitation indicator */
@@ -493,6 +725,11 @@ body {
   gap: 6px;
   z-index: 25;
   pointer-events: none;
+  transition: top 0.2s ease;
+}
+
+body.has-boss .toast-stack {
+  top: 148px;
 }
 
 .toast-item {
@@ -510,6 +747,11 @@ body {
 .toast-item.amber {
   border-color: rgba(242, 187, 114, 0.42);
   color: #fbe1b8;
+}
+
+.toast-item.crimson {
+  border-color: rgba(234, 107, 88, 0.5);
+  color: #fbd4cc;
 }
 
 @keyframes toastIn {
@@ -782,20 +1024,21 @@ body {
 
 .drawer-tabs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   border-bottom: 1px solid var(--border-subtle);
   background: rgba(255, 255, 255, 0.02);
 }
 
 .tab-btn {
-  padding: 11px 6px;
+  padding: 11px 4px;
   background: transparent;
   border: none;
   border-bottom: 2px solid transparent;
   color: var(--ink-secondary);
   font-family: var(--font-sans);
-  font-size: 0.74rem;
+  font-size: 0.71rem;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
   transition: color 0.16s ease, border-color 0.16s ease;
 }
@@ -1403,42 +1646,139 @@ button:disabled {
   justify-content: space-between;
 }
 
+/* ---------------- Field Guide / Codex ---------------- */
+.codex-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+}
+
+.codex-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.codex-summary-right {
+  text-align: right;
+}
+
+.codex-summary-label {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.codex-summary-val {
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  color: var(--accent-amber);
+}
+
+.codex-card.locked {
+  opacity: 0.56;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.codex-cat {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent-sea);
+}
+
+.codex-card.locked .codex-cat {
+  color: var(--ink-muted);
+}
+
 /* ---------------- Responsive Mobile Refinements ---------------- */
 @media (max-width: 720px) {
+  .hud-top-left {
+    top: max(12px, env(safe-area-inset-top));
+    left: max(12px, env(safe-area-inset-left));
+    gap: 6px;
+  }
   .weather-badge {
-    min-width: 132px;
-    max-width: 146px;
-    padding: 6px 8px;
+    min-width: 184px;
+    max-width: 196px;
+    padding: 7px 9px;
+    gap: 4px;
+  }
+  .weather-row {
+    gap: 6px;
   }
   .weather-name {
-    font-size: 0.68rem;
+    font-size: 0.61rem;
+    letter-spacing: 0.04em;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .voyage-stats {
-    font-size: 0.58rem;
+    font-size: 0.55rem;
+    letter-spacing: -0.01em;
     gap: 3px;
     white-space: nowrap;
   }
   .compass-bar {
-    width: 146px;
+    width: 196px;
     height: 20px;
   }
   .hud-top-right {
-    gap: 4px;
-    max-width: calc(100vw - 182px);
+    top: max(12px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    display: grid;
+    grid-template-columns: repeat(4, 34px);
+    gap: 6px;
+    max-width: none;
   }
   .icon-btn span {
     display: none;
   }
   .icon-btn {
-    padding: 0 7px;
-    height: 30px;
+    padding: 0;
+    width: 34px;
+    height: 32px;
   }
   .icon-btn svg {
     width: 15px;
     height: 15px;
+  }
+  .boss-hud {
+    top: 102px;
+    width: calc(100vw - 24px);
+    padding: 8px 12px 9px;
+  }
+  .boss-name {
+    font-size: 0.8rem;
+  }
+  body.has-boss .toast-stack {
+    top: 176px;
+  }
+  .biome-banner {
+    top: 26%;
+  }
+  .biome-banner-title {
+    font-size: 1rem;
+    letter-spacing: 0.16em;
+    padding-left: 0.16em;
+    white-space: normal;
+    max-width: calc(100vw - 32px);
+  }
+  .tether-warning {
+    bottom: 118px;
+    font-size: 0.58rem;
+    padding: 5px 12px;
+    max-width: calc(100vw - 24px);
+    white-space: normal;
+    text-align: center;
   }
   .settings-popover {
     top: max(92px, calc(env(safe-area-inset-top) + 78px));

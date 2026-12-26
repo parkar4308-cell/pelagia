@@ -515,6 +515,39 @@ const cloakFragmentShader = /* glsl */ `
   }
 `;
 
+const bowHeadlightVert = /* glsl */ `
+  varying vec2 vUv;
+  varying vec3 vNormal;
+  varying vec3 vViewDir;
+  void main() {
+    vUv = uv;
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vNormal = normalize(mat3(modelMatrix) * normal);
+    vViewDir = normalize(cameraPosition - wp.xyz);
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }
+`;
+
+const bowHeadlightFrag = /* glsl */ `
+  precision highp float;
+  varying vec2 vUv;
+  varying vec3 vNormal;
+  varying vec3 vViewDir;
+  uniform float uTime;
+  uniform float uOpacity;
+  void main() {
+    // vUv.y = 1 at narrow bow end, 0 at far 38m end
+    float distT = clamp(1.0 - vUv.y, 0.0, 1.0);
+    float ndv = abs(dot(normalize(vNormal), normalize(vViewDir)));
+    float softEdge = pow(max(ndv, 0.0001), 1.45);
+    float axialFade = smoothstep(0.0, 0.06, distT) * pow(max(1.0 - distT, 0.0001), 1.85);
+    float dustShimmer = 0.88 + 0.12 * sin(vUv.x * 24.0 + uTime * 1.4 + distT * 11.0);
+    vec3 col = mix(vec3(0.96, 0.88, 0.56), vec3(0.32, 0.94, 0.92), smoothstep(0.04, 0.65, distT));
+    float alpha = softEdge * axialFade * dustShimmer * uOpacity;
+    gl_FragColor = vec4(col * (1.15 - distT * 0.45), clamp(alpha, 0.0, 0.48));
+  }
+`;
+
 /**
  * Generates ONE seamless high-resolution organic whale hull from the tip of the
  * supercavitation bow horn (z=-15.4) through the sweeping armored Tulkun prow
@@ -1024,13 +1057,14 @@ export class LeviathanMesh {
     this.rightWingPivot = new THREE.Group();
     this._buildWingFins();
 
-    // 4. Supercavitation Vapor Shroud
+    // 4. Supercavitation Vapor Shroud & Underwater Bow Headlight Cone
     this._buildSupercavitationCone();
+    this._buildBowHeadlight();
 
     // 5. Dune-Style Rider & Curved Maker Hooks
     this._buildRiderAndHooks();
 
-    // 6. 5 Visible Sleek Dorsal Base Modules
+    // 6. 6 Visible Sleek Dorsal Base Modules
     this._buildDorsalBaseModules();
 
     // 7. Organic Bow Barnacles
@@ -1067,6 +1101,7 @@ export class LeviathanMesh {
     this._wingBeatPhase = 0;
     this._swimPhase = 0;
     this._bendYaw = 0;
+    this._bowLightOpacity = 0;
   }
 
   _buildQuadEyes() {
@@ -1142,6 +1177,31 @@ export class LeviathanMesh {
     this.hornTipAnchor = new THREE.Object3D();
     this.hornTipAnchor.position.set(0, 1.6, -15.4);
     this.root.add(this.hornTipAnchor);
+  }
+
+  _buildBowHeadlight() {
+    // Soft additive translucent beam extending 38m forward (-Z) from the Tulkun bow
+    const coneGeo = new THREE.CylinderGeometry(0.65, 11.5, 38.0, 28, 10, true);
+    coneGeo.rotateX(Math.PI / 2);
+    coneGeo.translate(0, 0, -19.0);
+
+    this.bowLightUniforms = {
+      uTime: { value: 0 },
+      uOpacity: { value: 0 },
+    };
+    const coneMat = new THREE.ShaderMaterial({
+      vertexShader: bowHeadlightVert,
+      fragmentShader: bowHeadlightFrag,
+      uniforms: this.bowLightUniforms,
+      side: THREE.DoubleSide,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.bowHeadlight = new THREE.Mesh(coneGeo, coneMat);
+    this.bowHeadlight.position.set(0, 1.05, -10.5);
+    this.bowHeadlight.visible = false;
+    this.root.add(this.bowHeadlight);
   }
 
   _buildRiderAndHooks() {
@@ -1323,6 +1383,74 @@ export class LeviathanMesh {
     hornPlate.visible = false;
     this.root.add(hornPlate);
     this.baseModules.hornPlate = hornPlate;
+
+    // 6. Acoustic Aegis Spire — brass-and-ivory pedestal, counter-rotating runic astrolabe rings & crystal core
+    const aegis = new THREE.Group();
+    aegis.position.set(0, 2.05, 5.2);
+
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.78, 0.34, 8), this.crestBoneMat);
+    plinth.position.y = 0.17;
+    aegis.add(plinth);
+
+    const waistRing = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.07, 8, 18), this.brassMat);
+    waistRing.rotation.x = Math.PI / 2;
+    waistRing.position.y = 0.42;
+    aegis.add(waistRing);
+
+    const spireShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.36, 1.15, 8), this.crestBoneMat);
+    spireShaft.position.y = 0.92;
+    aegis.add(spireShaft);
+
+    const cradleRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.055, 8, 16), this.brassMat);
+    cradleRing.rotation.x = Math.PI / 2;
+    cradleRing.position.y = 1.48;
+    aegis.add(cradleRing);
+
+    const aegisCyanMat = new THREE.MeshStandardMaterial({
+      color: '#6ffaf0',
+      emissive: '#2cf2e2',
+      emissiveIntensity: 1.75,
+      roughness: 0.18,
+      metalness: 0.35,
+    });
+    const aegisCoreMat = new THREE.MeshStandardMaterial({
+      color: '#ffe59c',
+      emissive: '#4cf8e8',
+      emissiveIntensity: 2.1,
+      roughness: 0.12,
+      metalness: 0.2,
+    });
+
+    this.aegisOuterRing = new THREE.Group();
+    this.aegisOuterRing.position.y = 2.05;
+    this.aegisOuterRing.add(new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.065, 8, 28), this.brassMat));
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      const node = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), aegisCyanMat);
+      node.position.set(Math.cos(a) * 1.05, Math.sin(a) * 1.05, 0);
+      this.aegisOuterRing.add(node);
+    }
+    aegis.add(this.aegisOuterRing);
+
+    this.aegisInnerRing = new THREE.Group();
+    this.aegisInnerRing.position.y = 2.05;
+    this.aegisInnerRing.add(new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.052, 8, 24), aegisCyanMat));
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      const node = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), this.brassMat);
+      node.position.set(Math.cos(a) * 0.76, Math.sin(a) * 0.76, 0);
+      this.aegisInnerRing.add(node);
+    }
+    aegis.add(this.aegisInnerRing);
+
+    this.aegisCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), aegisCoreMat);
+    this.aegisCore.scale.set(0.85, 1.45, 0.85);
+    this.aegisCore.position.y = 2.05;
+    aegis.add(this.aegisCore);
+
+    aegis.visible = false;
+    this.root.add(aegis);
+    this.baseModules.aegis = aegis;
   }
 
   _buildBarnacles() {
@@ -1386,6 +1514,10 @@ export class LeviathanMesh {
 
   setRiderVisible(visible) {
     this.riderGroup.visible = visible;
+  }
+
+  triggerShieldPulse() {
+    this.biolumeBoost = 2.0;
   }
 
   triggerGrapple(side, worldTarget) {
@@ -1517,6 +1649,16 @@ export class LeviathanMesh {
     this.cloakUniforms.uTime.value = time;
     this.cloakUniforms.uSpeed.value = speed;
 
+    // Animate Acoustic Aegis Spire counter-rotating runic astrolabe rings & crystal core
+    if (this.baseModules.aegis && this.baseModules.aegis.visible) {
+      this.aegisOuterRing.rotation.y = time * 1.15;
+      this.aegisOuterRing.rotation.x = 0.48 + Math.sin(time * 0.7) * 0.14;
+      this.aegisInnerRing.rotation.y = -time * 1.65;
+      this.aegisInnerRing.rotation.z = 0.65 + Math.cos(time * 0.9) * 0.18;
+      this.aegisCore.position.y = 2.05 + Math.sin(time * 2.4) * 0.14;
+      this.aegisCore.rotation.y = time * 1.4;
+    }
+
     // Supercavitation vapor cone visibility & shimmer
     this.cavCone.visible = cav > 0.03;
     if (this.cavCone.visible) {
@@ -1524,6 +1666,15 @@ export class LeviathanMesh {
       this.cavUniforms.uIntensity.value = cav;
       const coneScale = 0.72 + cav * 0.42;
       this.cavCone.scale.set(coneScale, coneScale, 0.85 + cav * 0.35);
+    }
+
+    // Underwater bioluminescent bow headlight cone smoothly fades in below 0.25 underwaterAmount
+    const targetBowLight = underwaterAmount > 0.25 ? Math.min(1, (underwaterAmount - 0.25) / 0.55) : 0;
+    this._bowLightOpacity += (targetBowLight - this._bowLightOpacity) * Math.min(1, dt * 3.5);
+    this.bowHeadlight.visible = this._bowLightOpacity > 0.01;
+    if (this.bowHeadlight.visible) {
+      this.bowLightUniforms.uTime.value = time;
+      this.bowLightUniforms.uOpacity.value = this._bowLightOpacity * (0.28 + Math.min(0.14, this.biolumeBoost * 0.06));
     }
 
     // Update world-space 3D braided tubular Verlet Maker-Hook Reins

@@ -55,6 +55,11 @@ const compositeFrag = /* glsl */ `
   uniform float uVignette;
   uniform float uGrain;
   uniform int uFilterMode;
+  uniform vec2 uSunScreenPos;
+  uniform float uSunVisible;
+  uniform float uGodRayStrength;
+  uniform float uDamageFlash;
+  uniform float uShieldFlash;
 
   float hash12(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -112,15 +117,50 @@ const compositeFrag = /* glsl */ `
     vec3 bloom = texture2D(tBloom, uv).rgb;
     col += bloom * uBloomStrength;
 
-    // Underwater caustic & Beer-Lambert depth veil
+    // 10-step radial crepuscular god-rays sampling tBloom toward sun position
+    if (uSunVisible > 0.01 && uGodRayStrength > 0.01) {
+      vec2 sunDelta = (uSunScreenPos - uv) * (0.72 / 10.0);
+      vec2 rayUv = uv;
+      float illuminationDecay = 1.0;
+      vec3 godRays = vec3(0.0);
+      for (int i = 0; i < 10; i++) {
+        rayUv += sunDelta;
+        vec2 clampedUv = clamp(rayUv, vec2(0.001), vec2(0.999));
+        vec3 samp = texture2D(tBloom, clampedUv).rgb;
+        godRays += samp * illuminationDecay * 0.145;
+        illuminationDecay *= 0.84;
+      }
+      float sunProx = 1.0 - smoothstep(0.0, 1.35, length(uv - uSunScreenPos));
+      vec3 rayTint = mix(vec3(0.50, 0.92, 0.96), vec3(1.0, 0.88, 0.62), smoothstep(0.05, 0.75, uSunScreenPos.y));
+      float uwRayScale = mix(1.0, 0.65, clamp(uUnderwaterDepth, 0.0, 1.0));
+      col += godRays * rayTint * (0.55 + 0.45 * sunProx) * uSunVisible * uGodRayStrength * uwRayScale;
+    }
+
+    // Subnautica-enriched sapphire-emerald depth absorption & dual-layered caustics
     if (uUnderwaterDepth > 0.01) {
       float uw = clamp(uUnderwaterDepth, 0.0, 1.0);
-      float depthTint = clamp(0.16 + uw * 0.52, 0.0, 0.68);
-      col = mix(col, uDeepTint, depthTint);
-      float c1 = sin((uv.x * 14.0 + uTime * 0.8) + sin(uv.y * 11.0 - uTime * 0.6));
-      float c2 = cos((uv.y * 16.0 - uTime * 0.7) + cos(uv.x * 13.0 + uTime * 0.9));
-      float caustics = pow(max(c1 * c2, 0.0), 3.0);
-      col += uCausticColor * caustics * 0.14 * (1.0 - uv.y * 0.3) * uw;
+      // Preserve vivid bioluminescent highlights against deep-sea absorption
+      float srcLum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      float bioPreserve = 1.0 - smoothstep(0.65, 1.65, srcLum) * 0.72;
+      vec3 abyssGrad = mix(
+        uDeepTint * vec3(0.58, 0.76, 1.12),
+        mix(uDeepTint, vec3(0.003, 0.052, 0.068), 0.45),
+        smoothstep(0.0, 0.95, uv.y)
+      );
+      float depthTint = clamp(0.14 + uw * 0.50, 0.0, 0.64) * bioPreserve;
+      col = mix(col, abyssGrad, depthTint);
+
+      float c1 = sin((uv.x * 14.0 + uTime * 0.85) + sin(uv.y * 11.0 - uTime * 0.62));
+      float c2 = cos((uv.y * 16.0 - uTime * 0.74) + cos(uv.x * 13.0 + uTime * 0.92));
+      float caustA = pow(max(c1 * c2, 0.0001), 3.0);
+
+      float d1 = sin((uv.x * 23.0 - uv.y * 9.0 - uTime * 1.15) + cos(uv.y * 17.0 + uTime * 0.80));
+      float d2 = sin((uv.y * 21.0 + uv.x * 11.0 + uTime * 0.95) - sin(uv.x * 15.0 - uTime * 0.70));
+      float caustB = pow(max(d1 * d2, 0.0001), 4.0);
+
+      float caustics = caustA * 0.72 + caustB * 0.55;
+      float topFalloff = 1.0 - smoothstep(0.0, 0.95, 1.0 - uv.y) * 0.58;
+      col += mix(uCausticColor, vec3(0.32, 0.98, 0.86), 0.35) * caustics * 0.16 * topFalloff * uw;
     }
 
     // Supercavitation subtle cyan kinetic vignette
@@ -158,6 +198,22 @@ const compositeFrag = /* glsl */ `
     // Vignette
     float vig = 1.0 - smoothstep(0.36, 0.92, dist) * uVignette;
     col *= vig;
+
+    // Combat damage crimson edge pulse
+    if (uDamageFlash > 0.01) {
+      float dmgPulse = 0.82 + 0.18 * sin(uTime * 18.0);
+      float edge = smoothstep(0.26, 0.86, dist);
+      col = mix(col, vec3(0.95, 0.11, 0.14), clamp(edge * uDamageFlash * dmgPulse * 0.72, 0.0, 0.78));
+    }
+
+    // Luminous golden-cyan acoustic shield ripple edge barrier
+    if (uShieldFlash > 0.01) {
+      float edge = smoothstep(0.28, 0.84, dist);
+      float angle = atan(centered.y, centered.x);
+      float ripple = 0.65 + 0.35 * sin(dist * 46.0 - uTime * 14.0 + cos(angle * 8.0) * 1.4);
+      vec3 shieldCol = mix(vec3(0.24, 0.96, 0.92), vec3(0.98, 0.84, 0.42), 0.5 + 0.5 * sin(angle * 4.0 + uTime * 3.0));
+      col += shieldCol * edge * ripple * clamp(uShieldFlash, 0.0, 1.2) * 0.62;
+    }
 
     // Subtle film grain
     if (uGrain > 0.001) {
@@ -251,6 +307,11 @@ export class PostProcessPipeline {
         uVignette: { value: 0.28 },
         uGrain: { value: 0.025 },
         uFilterMode: { value: 0 },
+        uSunScreenPos: { value: new THREE.Vector2(0.5, 0.75) },
+        uSunVisible: { value: 1.0 },
+        uGodRayStrength: { value: 0.36 },
+        uDamageFlash: { value: 0.0 },
+        uShieldFlash: { value: 0.0 },
       },
       depthTest: false,
       depthWrite: false,

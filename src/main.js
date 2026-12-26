@@ -11,6 +11,8 @@ import { ReinInput } from './input/ReinInput.js';
 import { WorldStreamer, RESOURCE_META } from './world/WorldStreamer.js';
 import { ResourceSystem } from './gameplay/ResourceSystem.js';
 import { WeatherFX } from './fx/WeatherFX.js';
+import { CombatFX } from './fx/CombatFX.js';
+import { EncounterDirector } from './enemies/EncounterDirector.js';
 import { CameraDirector } from './camera/CameraDirector.js';
 import { AudioEngine } from './audio/AudioEngine.js';
 import { HudController } from './ui/HudController.js';
@@ -31,9 +33,15 @@ class PelagiaGame {
     this.qualityKey = 'high';
     this._lastTime = performance.now();
     this._wakeEmitTimer = 0;
+    this._damageFlash = 0;
+    this._shieldFlash = 0;
+    this._hitstopTimer = 0;
+    this._lastBiomeId = null;
+    this._biomeCooldown = 0;
     this._tmpA = new THREE.Vector3();
     this._tmpB = new THREE.Vector3();
     this._tmpC = new THREE.Vector3();
+    this._sunProj = new THREE.Vector3();
 
     this.photoParams = {
       fov: 58,
@@ -100,11 +108,20 @@ class PelagiaGame {
     this.leviathan.syncBarnacles(this.resources.state.cleanliness);
 
     this.physics = new LeviathanPhysics();
+    this.physics.maxDiveDepth = -74;
     this.world = new WorldStreamer(this.scene);
     this.fx = new WeatherFX(this.scene);
+    this.combatFX = new CombatFX(this.scene);
     this.camDir = new CameraDirector(this.camera, this.canvas);
     this.audio = new AudioEngine();
     this.input = new ReinInput(this.canvas);
+    this.encounters = new EncounterDirector(this.scene, {
+      combatFX: this.combatFX,
+      audio: this.audio,
+      camDir: this.camDir,
+      onEvent: (ev) => this._handleEncounterEvent(ev),
+    });
+    this.encounters.setMode(this.resources.state.voyageMode);
 
     this.weather.onWeatherChange = (preset) => {
       if (this.started && !this.camDir.photoMode) {
@@ -118,9 +135,10 @@ class PelagiaGame {
         this.input.enabled = true;
         this.audio.init();
         this.audio.playWhaleSong(1.0);
-        this.hud.showToast('Carve with Left & Right Click · Space to Breach');
+        this.hud.showToast('Carve with Left & Right Click · Space to Breach · H Apex Horn');
       },
       onAnchorToggle: () => this._handleAnchorToggle(),
+      onChallenge: () => this._challengeApex(),
       onSonar: () => this._triggerSonar(),
       onCameraCycle: () => {
         const mode = this.camDir.cycleMode();
@@ -200,6 +218,12 @@ class PelagiaGame {
         }
       },
       onQualityChange: (q) => this._applyQuality(q),
+      onVoyageModeChange: (mode) => {
+        const active = this.resources.setVoyageMode(mode);
+        this.encounters.setMode(active);
+        const labels = { adventure: 'Adventure', apex: 'Apex Hunt', peaceful: 'Peaceful Voyage' };
+        this.hud.showToast(`Voyage Mode: ${labels[active] || active}`, 'amber');
+      },
       onWeatherPaceChange: (sec) => this.weather.setCycleDuration(sec),
       onVolumeChange: (v) => this.audio.setVolume(v),
       onMuteChange: (m) => this.audio.setMuted(m),
@@ -208,12 +232,17 @@ class PelagiaGame {
         this.leviathan.setPalette('sapphire');
         this.leviathan.syncBaseModules(this.resources.state.modules);
         this.leviathan.syncBarnacles(this.resources.state.cleanliness);
+        this.encounters.setMode(this.resources.state.voyageMode);
+        this.hud.setVoyageModeUI(this.resources.state.voyageMode);
+        this._damageFlash = 0;
+        this._shieldFlash = 0;
         this._refreshCamp();
       },
       onPhotoParams: (params) => this._applyPhotoParams(params),
       onCapturePNG: () => this.post.capturePNG(this.scene, this.camera),
       getWeatherName: () => this.weather.getTargetName(),
     });
+    this.hud.setVoyageModeUI(this.resources.state.voyageMode);
 
     // Hook up Input callbacks
     this.input.bindTouchControls(
@@ -231,10 +260,69 @@ class PelagiaGame {
     this.input.onWeatherShift = () => this.weather.advanceWeather(false);
     this.input.onPhotoToggle = () => this._togglePhotoMode();
     this.input.onHarvestSide = (side) => {
-      if (this.physics.state === 'ANCHORED_DRIFT' || this._nearestNearbyNodes() > 0) {
+      if (this.physics.state === 'ANCHORED_DRIFT' || this._nearestNearbyNodes() > 0 || this.encounters.enemies.length > 0) {
         this._harvestSide(side);
       }
     };
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code !== 'KeyH' || e.repeat) return;
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (!this.started || this.camDir.photoMode || this.hud.campOpen) return;
+      this._challengeApex();
+    });
+  }
+
+  _challengeApex() {
+    if (!this.started || this.camDir.photoMode) return;
+    this.audio.init();
+    this.encounters.summonApexNow(this.physics, this.waveField);
+  }
+
+  _handleEncounterEvent(ev) {
+    if (!ev) return;
+    switch (ev.type) {
+      case 'loot': {
+        const qty = ev.qty || 1;
+        this.resources.addResource(ev.resource, qty);
+        this.hud.showToast(`+${qty} ${RESOURCE_META[ev.resource]?.name || ev.resource}`, 'amber');
+        if (this.hud.campOpen) this._refreshCamp();
+        break;
+      }
+      case 'toast':
+        this.hud.showToast(ev.message, ev.style || '');
+        break;
+      case 'codex': {
+        const entry = this.resources.unlockCodex(ev.entryId);
+        if (entry) {
+          this.hud.showToast(`Codex Recorded: ${entry.title}`, 'amber');
+          if (this.hud.campOpen) this._refreshCamp();
+        }
+        break;
+      }
+      case 'damage':
+        this._damageFlash = 0.85;
+        break;
+      case 'shield':
+        this._shieldFlash = 1.0;
+        this.leviathan.triggerShieldPulse();
+        this.audio.playSonicStun();
+        break;
+      case 'hitstop':
+        this._hitstopTimer = Math.max(this._hitstopTimer, ev.duration || 0.11);
+        break;
+      case 'bossDefeated':
+        this.resources.state.leviathansSlain = (this.resources.state.leviathansSlain || 0) + 1;
+        this.resources.gainBondXP(65);
+        this.resources.save();
+        this.audio.playWaygateChime();
+        this.hud.showToast(`Apex Rival Bested: ${ev.name}! +65 Bond XP`, 'amber');
+        if (this.hud.campOpen) this._refreshCamp();
+        break;
+      default:
+        break;
+    }
   }
 
   _nearestNearbyNodes() {
@@ -261,7 +349,9 @@ class PelagiaGame {
     this.audio.init();
     this.audio.playWhaleSong(1.0);
     this.leviathan.biolumeBoost = 1.15;
-    this.fx.triggerSonar(this.physics.position, this.resources.getSonarRange());
+    const sonarRange = this.resources.getSonarRange();
+    this.fx.triggerSonar(this.physics.position, sonarRange);
+    this.encounters.onPlayerSonar(this.physics.position, sonarRange, this.physics);
     const ns = this.world.findNearestSanctuary(this.physics.position, this._tmpA);
     if (ns) {
       this.hud.showToast(`Sonar echo: ${ns.sanctuary.label} (${Math.round(ns.dist)}m)`);
@@ -272,6 +362,12 @@ class PelagiaGame {
 
   _harvestSide(side) {
     const range = this.resources.getGrappleRange();
+    const hookRes = this.encounters.onPlayerHook(side, this.physics, range);
+    if (hookRes?.hit && hookRes.targetPos) {
+      this.leviathan.triggerGrapple(side, hookRes.targetPos);
+      this.audio.playChime(587, 2);
+      if (this.hud.campOpen) this._refreshCamp();
+    }
     const harvested = this.world.harvestNodesInRange(this.physics.position, range, side, this.physics.yaw, this._tmpA);
     if (harvested.length === 0) return;
     for (const h of harvested) {
@@ -356,6 +452,8 @@ class PelagiaGame {
       this.world.shiftOrigin(dx, dz);
       this.ocean.shiftOrigin(dx, dz);
       this.fx.shiftOrigin(dx, dz);
+      this.combatFX.shiftOrigin(dx, dz);
+      this.encounters.shiftOrigin(dx, dz);
       this.camDir.shiftOrigin(dx, dz);
       this.waveField.applyOriginShift(dx, dz);
     }
@@ -441,6 +539,24 @@ class PelagiaGame {
     cu.uUnderwaterDepth.value = camDepth > 0 ? Math.min(1, camDepth / 18) : 0;
     cu.uDeepTint.value.copy(ws.oceanDeep);
     cu.uCausticColor.value.copy(ws.sssColor);
+
+    // Project sun direction to screen UV for crepuscular god-rays
+    this._sunProj.copy(ws.sunDir).multiplyScalar(3000).add(this.camera.position);
+    this._sunProj.project(this.camera);
+    const inFront = this._sunProj.z >= -1 && this._sunProj.z <= 1;
+    const sunX = this._sunProj.x * 0.5 + 0.5;
+    const sunY = this._sunProj.y * 0.5 + 0.5;
+    if (cu.uSunScreenPos) cu.uSunScreenPos.value.set(sunX, sunY);
+    let sunVis = 0;
+    if (inFront && camDepth <= 4) {
+      const edgeX = Math.max(0, 1 - Math.max(0, Math.abs(this._sunProj.x) - 0.85) / 0.65);
+      const edgeY = Math.max(0, 1 - Math.max(0, Math.abs(this._sunProj.y) - 0.85) / 0.65);
+      const depthFade = camDepth > 0 ? Math.max(0, 1 - camDepth / 4) : 1;
+      sunVis = edgeX * edgeY * depthFade * (1 - ws.eclipse * 0.55);
+    }
+    if (cu.uSunVisible) cu.uSunVisible.value = sunVis;
+    if (cu.uDamageFlash) cu.uDamageFlash.value = this.camDir.photoMode ? 0 : this._damageFlash;
+    if (cu.uShieldFlash) cu.uShieldFlash.value = this.camDir.photoMode ? 0 : this._shieldFlash;
   }
 
   _loop(now) {
@@ -459,8 +575,17 @@ class PelagiaGame {
       return;
     }
 
-    // Epic slow-mo hangtime during supersonic Mega-Breach apex
-    const timeScale = this.physics.slowMoTimer > 0 ? 0.45 : 1.0;
+    // Smooth decay of vignette flashes and biome debounce timer
+    this._damageFlash = Math.max(0, this._damageFlash - rawDt * 1.9);
+    this._shieldFlash = Math.max(0, this._shieldFlash - rawDt * 1.4);
+    this._biomeCooldown = Math.max(0, this._biomeCooldown - rawDt);
+
+    // Epic slow-mo hangtime during supersonic Mega-Breach apex & crisp combat hitstop
+    let timeScale = this.physics.slowMoTimer > 0 ? 0.45 : 1.0;
+    if (this._hitstopTimer > 0) {
+      this._hitstopTimer = Math.max(0, this._hitstopTimer - rawDt);
+      timeScale = 0.08;
+    }
     const dt = rawDt * timeScale;
     this.elapsedTime += dt;
 
@@ -492,6 +617,7 @@ class PelagiaGame {
       this.world.update(dt, this.elapsedTime, this.physics.position, 1);
       this.leviathan.getWingtipWorldPositions(this._tmpA, this._tmpB);
       this.fx.update(dt, this.elapsedTime, this.camera.position, this.physics, ws, this._tmpA, this._tmpB);
+      this.combatFX.update(dt, this.elapsedTime);
       this.camDir.update(rawDt, this.physics, true, this.elapsedTime);
       this._syncShaderUniforms();
       this.post.render(this.scene, this.camera);
@@ -500,7 +626,8 @@ class PelagiaGame {
 
     // Active Gameplay Update
     this.input.update(rawDt);
-    this.physics.update(dt, this.input, this.waveField, ws, this.resources.state.modules, this.resources.getBuffMods());
+    const buffMods = this.resources.getBuffMods();
+    this.physics.update(dt, this.input, this.waveField, ws, this.resources.state.modules, buffMods);
 
     if (this.physics.justBreached) {
       this.audio.playSplash(1.0);
@@ -539,6 +666,42 @@ class PelagiaGame {
       this.audio.playChime(880, 3);
       this.leviathan.biolumeBoost = 0.85;
       this.hud.showToast('Wind Ring Boost!');
+    } else if (hit === 'waygate') {
+      this.physics.stamina = Math.min(this.physics.maxStamina, this.physics.stamina + 5);
+      this.resources.addResource('astralShards', 1);
+      this.resources.gainBondXP(25);
+      this.audio.playWaygateChime();
+      this.leviathan.triggerShieldPulse();
+      this._shieldFlash = Math.max(this._shieldFlash, 0.55);
+      this.combatFX.spawnShockwave(this.physics.position, '#f5c869', 64, 0.9);
+      const entry = this.resources.unlockCodex('astral_waygate');
+      this.hud.showToast(
+        entry ? 'Astral Waygate Slingshot! +1 Astral Shard · Codex Unlocked' : 'Astral Waygate Slingshot! +1 Astral Shard',
+        'amber'
+      );
+      if (this.hud.campOpen) this._refreshCamp();
+    } else if (hit === 'vent') {
+      this.physics.stamina = Math.min(this.physics.maxStamina, this.physics.stamina + 12);
+      this.physics.velocity.y += 4;
+      this.hud.showToast('Hydrothermal Vent Plume · Stamina lifted');
+    }
+
+    // Biome discovery banner & Codex unlocks (4s debounce between transitions)
+    if (typeof this.world.getCurrentBiomeInfo === 'function') {
+      const biome = this.world.getCurrentBiomeInfo(this.physics);
+      if (biome && biome.id !== this._lastBiomeId && this._biomeCooldown <= 0) {
+        const isFirst = this._lastBiomeId === null;
+        this._lastBiomeId = biome.id;
+        this._biomeCooldown = 4.0;
+        if (!isFirst || biome.id !== 'pelagic_sea') {
+          this.hud.showBiomeBanner(biome.name, biome.subtitle);
+        }
+        const entry = biome.codexId ? this.resources.unlockCodex(biome.codexId) : null;
+        if (entry) {
+          this.hud.showToast(`Codex Recorded: ${entry.title}`, 'amber');
+          if (this.hud.campOpen) this._refreshCamp();
+        }
+      }
     }
 
     this.resources.update(dt, this.physics, ws);
@@ -548,15 +711,38 @@ class PelagiaGame {
     this.leviathan.update(dt, this.elapsedTime, this.physics, this.input, ws, this.resources.state.bondLevel, underAmt);
     this.world.update(dt, this.elapsedTime, this.physics.position, this.resources.state.bondLevel);
 
+    const nearest = this.world.findNearestSanctuary(this.physics.position, this._tmpC);
+    const inSafeSanctuary = Boolean(nearest && nearest.dist < nearest.sanctuary.radius);
+
+    this.encounters.update(
+      dt,
+      this.elapsedTime,
+      this.physics,
+      this.input,
+      this.waveField,
+      ws,
+      this.resources.state.modules,
+      buffMods,
+      inSafeSanctuary
+    );
+    this.combatFX.update(dt, this.elapsedTime);
+
+    const activeBoss = this.encounters.getActiveBoss();
+    const threatPips = this.encounters.getThreatPips(this.physics.position);
+
     this.leviathan.getWingtipWorldPositions(this._tmpA, this._tmpB);
     this.fx.update(dt, this.elapsedTime, this.camera.position, this.physics, ws, this._tmpA, this._tmpB);
-    this.camDir.update(rawDt, this.physics, false, this.elapsedTime);
+    this.camDir.update(rawDt, this.physics, false, this.elapsedTime, activeBoss?.position || null);
 
     const camUnderwater = this.camera.position.y < this.waveField.sampleHeight(this.camera.position.x, this.camera.position.z);
+    this.audio.setCombatIntensity(activeBoss ? 1.0 : 0.0);
     this.audio.update(dt, this.physics, ws, this.input, camUnderwater);
 
-    const nearest = this.world.findNearestSanctuary(this.physics.position, this._tmpC);
-    this.hud.updateFrame(this.physics, this.weather, this.input, this.resources, nearest);
+    this.hud.updateFrame(this.physics, this.weather, this.input, this.resources, nearest, {
+      boss: activeBoss,
+      threatPips,
+      isTethered: this.encounters.isTethered(),
+    });
 
     this._recenterIfNeeded();
     this._syncShaderUniforms();

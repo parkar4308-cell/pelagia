@@ -17,6 +17,7 @@ export class CameraDirector {
     this.currentPos = new THREE.Vector3(0, 16, 36);
     this.currentLook = new THREE.Vector3(0, 4, -20);
     this.currentFov = 58;
+    this.trauma = 0;
 
     // Photo Mode Orbit state
     this.orbitYaw = 0.55;
@@ -105,8 +106,14 @@ export class CameraDirector {
     }
   }
 
-  update(dt, physics, isTitleScreen, time) {
+  addTrauma(amount) {
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    this.trauma = Math.min(1, this.trauma + amount);
+  }
+
+  update(dt, physics, isTitleScreen, time, focusTarget = null) {
     const pos = physics.position;
+    this.trauma = Math.max(0, this.trauma - Math.max(0, dt || 0) * 1.8);
 
     if (this.photoMode) {
       const cp = Math.cos(this.orbitPitch);
@@ -162,6 +169,14 @@ export class CameraDirector {
         this._desiredPos.y += heightOff;
         this._desiredLook.copy(pos).addScaledVector(this._forward, 18);
         this._desiredLook.y += physics.state === 'DEEP_DIVE' ? physics.pitch * 12 : 2.2;
+
+        if (focusTarget) {
+          this._tmp.set(focusTarget.x, focusTarget.y, focusTarget.z);
+          if (pos.distanceTo(this._tmp) < 165) {
+            this._desiredLook.lerp(this._tmp, 0.14);
+            targetFov += 4;
+          }
+        }
       } else if (mode === 'shoulder') {
         // Close Dune-style Maker Hook over-the-shoulder view!
         this._desiredPos
@@ -198,7 +213,29 @@ export class CameraDirector {
     this.currentLook.lerp(this._desiredLook, 1.0 - Math.exp(-dt * 7.2));
 
     this.camera.position.copy(this.currentPos);
-    this.camera.lookAt(this.currentLook);
+    const shake = this.trauma * this.trauma;
+    if (shake > 0.0001) {
+      const t = time || 0;
+      this.camera.position.x +=
+        (Math.sin(t * 27.3) * 0.55 + Math.sin(t * 53.7 + 1.3) * 0.3 + Math.sin(t * 89.1 + 2.7) * 0.15) *
+        1.65 *
+        shake;
+      this.camera.position.y +=
+        (Math.sin(t * 31.9 + 0.7) * 0.55 + Math.sin(t * 61.3 + 2.1) * 0.3 + Math.sin(t * 97.7 + 0.4) * 0.15) *
+        1.35 *
+        shake;
+      this.camera.position.z +=
+        (Math.sin(t * 23.1 + 1.9) * 0.5 + Math.sin(t * 47.9 + 3.4) * 0.35 + Math.sin(t * 79.3 + 0.9) * 0.15) *
+        0.95 *
+        shake;
+      this.camera.lookAt(this.currentLook);
+      const roll =
+        (Math.sin(t * 19.7 + 0.5) * 0.65 + Math.sin(t * 41.3 + 1.8) * 0.35) * 0.048 * shake;
+      this.camera.rotateZ(roll);
+    } else {
+      this.camera.lookAt(this.currentLook);
+    }
+
     this.camera.fov = this.currentFov;
     this.camera.updateProjectionMatrix();
   }

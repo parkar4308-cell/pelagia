@@ -48,6 +48,7 @@
           <div class="ctrl-hint"><kbd>E</kbd><span>Whale Sonar</span></div>
           <div class="ctrl-hint"><kbd>P</kbd><span>Photo Mode</span></div>
           <div class="ctrl-hint"><kbd>V</kbd><span>Shift Weather</span></div>
+          <div class="ctrl-hint"><kbd>H</kbd><span>Apex Horn</span></div>
           <div class="ctrl-hint"><kbd>Phone</kbd><span>Dual Touch Reins</span></div>
         </div>
       </div>
@@ -93,6 +94,12 @@
         <div id="compass-bar" class="compass-bar" aria-label="Heading compass">
           <div id="compass-strip" class="compass-strip"></div>
           <div id="compass-sanctuary-pip" class="compass-pip hidden" title="Nearest Sanctuary"></div>
+          <div class="compass-threat-pip hidden" aria-hidden="true"></div>
+          <div class="compass-threat-pip hidden" aria-hidden="true"></div>
+          <div class="compass-threat-pip hidden" aria-hidden="true"></div>
+          <div class="compass-threat-pip hidden" aria-hidden="true"></div>
+          <div class="compass-threat-pip hidden" aria-hidden="true"></div>
+          <div class="compass-threat-pip hidden" aria-hidden="true"></div>
           <div class="compass-center-mark"></div>
         </div>
       </header>
@@ -106,6 +113,10 @@
         <button id="btn-anchor" class="icon-btn" type="button" title="Anchor / Depart (F)">
           <svg viewBox="0 0 24 24"><path d="M12 3a2 2 0 110 4 2 2 0 010-4zm0 4v14m0 0c-4.5 0-7.5-3-7.5-6.5h2.5m5 6.5c4.5 0 7.5-3 7.5-6.5H17M8.5 11h7"/></svg>
           <span id="label-anchor">Anchor</span>
+        </button>
+        <button id="btn-challenge" class="icon-btn icon-btn-challenge" type="button" title="Sound Apex Challenge Horn (H)">
+          <svg viewBox="0 0 24 24"><path d="M4 13c3.5-.8 7.5-2.8 11.5-6.5L19 10c-2 4.5-6 7.5-11 8.5l-4-2.5zM16 7l3-3M19 12h3M17.5 16.5L20 19"/></svg>
+          <span>Horn</span>
         </button>
         <button id="btn-sonar" class="icon-btn" type="button" title="Whale-Song Sonar (E)">
           <svg viewBox="0 0 24 24"><path d="M12 12m-2 0a2 2 0 104 0 2 2 0 10-4 0M7.8 7.8a6 6 0 018.4 0M7.8 16.2a6 6 0 010-8.4m8.4 8.4a6 6 0 000-8.4M4.9 4.9a10 10 0 0114.2 0M4.9 19.1a10 10 0 0014.2 0"/></svg>
@@ -124,10 +135,40 @@
         </button>
       </nav>
 
+      <!-- Top-Center Apex Rival Boss HUD -->
+      <section id="boss-hud" class="boss-hud hidden" aria-label="Rival Apex Leviathan status">
+        <div class="boss-head">
+          <div class="boss-identity">
+            <span id="boss-name" class="boss-name">Abyssal Bone-Reaver</span>
+            <span id="boss-title" class="boss-title">Apex Trench Predator</span>
+          </div>
+          <span id="boss-status-tag" class="boss-status-tag hidden"></span>
+        </div>
+        <div class="boss-bar-wrap">
+          <div class="boss-hp-track">
+            <div id="boss-hp-fill" class="boss-hp-fill"></div>
+          </div>
+          <div id="boss-armor-pips" class="boss-armor-pips" aria-label="Armor plates"></div>
+        </div>
+      </section>
+
+      <!-- Subtle Biome Discovery Banner -->
+      <div id="biome-banner" class="biome-banner hidden" aria-live="polite">
+        <div class="biome-banner-rule"></div>
+        <span id="biome-banner-title" class="biome-banner-title">Pelagic Sunlit Swells</span>
+        <span id="biome-banner-sub" class="biome-banner-sub">Endless Open Ocean</span>
+        <div class="biome-banner-rule"></div>
+      </div>
+
       <!-- Subtle Sanctuary Proximity / Prompt Banner -->
       <div id="sanctuary-prompt" class="sanctuary-prompt hidden">
         <span id="sanctuary-prompt-title" class="sanctuary-prompt-title">Coral Atoll Sanctuary</span>
         <span id="sanctuary-prompt-sub" class="sanctuary-prompt-sub">Press F or tap Anchor to settle, harvest &amp; camp</span>
+      </div>
+
+      <!-- Harpoon Tether Warning -->
+      <div id="tether-warning" class="tether-warning hidden" aria-live="assertive">
+        HARPOON TETHERED &middot; Carve Hard, Dive Deep, or Pulse Sonar (E)
       </div>
 
       <!-- Supercavitation Alert -->
@@ -163,7 +204,7 @@
           </div>
         </div>
         <div id="hint-line" class="hint-line">
-          LMB / RMB Steer &middot; Both / Space Breach &middot; W Surge &middot; S Dive &middot; F Anchor
+          LMB / RMB Steer &middot; Space Breach &middot; E Sonar &middot; H Apex Horn &middot; F Anchor
         </div>
       </footer>
     </div>
@@ -183,7 +224,7 @@
       <button id="touch-breach-btn" class="touch-mini-btn touch-breach" type="button">Breach</button>
     </div>
 
-    <!-- Dorsal Camp / Cook / Caretake / Base Drawer -->
+    <!-- Dorsal Camp / Cook / Caretake / Base / Codex Drawer -->
     <aside id="camp-drawer" class="camp-drawer hidden" aria-label="Dorsal Camp and Base">
       <div class="drawer-header">
         <div>
@@ -197,7 +238,8 @@
         <button class="tab-btn active" data-tab="harvest" type="button" role="tab">Harvest</button>
         <button class="tab-btn" data-tab="cook" type="button" role="tab">Galley</button>
         <button class="tab-btn" data-tab="caretake" type="button" role="tab">Caretake</button>
-        <button class="tab-btn" data-tab="base" type="button" role="tab">Dorsal Base</button>
+        <button class="tab-btn" data-tab="base" type="button" role="tab">Base</button>
+        <button class="tab-btn" data-tab="codex" type="button" role="tab">Codex</button>
       </div>
 
       <div class="drawer-body">
@@ -281,6 +323,21 @@
         <section id="tab-base" class="tab-panel hidden">
           <p class="section-intro">Every module is physically constructed aboard the leviathan's armored saddle and stays with you forever across the endless ocean.</p>
           <div id="base-modules-list" class="card-list"></div>
+        </section>
+
+        <!-- Tab 5: Pelagic Field Guide / Codex -->
+        <section id="tab-codex" class="tab-panel hidden">
+          <div class="codex-summary">
+            <div>
+              <span class="codex-summary-label">Leviathans Bested</span>
+              <span id="codex-slain-count" class="codex-summary-val">0</span>
+            </div>
+            <div class="codex-summary-right">
+              <span class="codex-summary-label">Entries Discovered</span>
+              <span id="codex-progress" class="codex-summary-val">1 / 10</span>
+            </div>
+          </div>
+          <div id="codex-list" class="card-list"></div>
         </section>
       </div>
     </aside>
@@ -383,6 +440,14 @@
           <option value="ultra">Ray-Marched Ultra</option>
           <option value="high" selected>High</option>
           <option value="balanced">Laptop Balanced</option>
+        </select>
+      </div>
+      <div class="settings-row">
+        <label for="set-voyage-mode">Voyage Mode</label>
+        <select id="set-voyage-mode">
+          <option value="adventure" selected>Adventure</option>
+          <option value="apex">Apex Hunt</option>
+          <option value="peaceful">Peaceful Voyage</option>
         </select>
       </div>
       <div class="settings-row">

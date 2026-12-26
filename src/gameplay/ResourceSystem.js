@@ -41,6 +41,22 @@ export const RECIPES = [
     buff: { label: 'Eclipse Grace', drainMult: 0.52, speedMult: 1.32, staminaRegen: 1.6, heal: 60, duration: 200 },
     reqGalley: 2,
   },
+  {
+    id: 'reaverStew',
+    name: 'Reaver-Scale Stew',
+    desc: 'Simmered apex chitin and reef nectar fueling devastating supercavitation rams.',
+    ingredients: { apexScales: 1, coralNectar: 2 },
+    buff: { label: 'Apex Fury', speedMult: 1.24, ramMult: 1.45, drainMult: 0.78, staminaRegen: 1.25, heal: 40, duration: 160 },
+    reqGalley: 1,
+  },
+  {
+    id: 'astralTart',
+    name: 'Astral Nectar Tart',
+    desc: 'Crystallized waygate shards woven with spores to harden bioluminescent wards.',
+    ingredients: { astralShards: 1, aetherSpores: 2 },
+    buff: { label: 'Astral Ward', speedMult: 1.16, damageMult: 0.6, drainMult: 0.65, staminaRegen: 1.45, heal: 48, duration: 180 },
+    reqGalley: 1,
+  },
 ];
 
 export const BASE_MODULES = [
@@ -99,7 +115,83 @@ export const BASE_MODULES = [
       { stormAmber: 6, aetherSpores: 3, lumenPearls: 3 },
     ],
   },
+  {
+    id: 'aegis',
+    name: 'Acoustic Aegis Spire',
+    desc: 'Runic dorsal astrolabe that zaps swarming hunters, fortifies hull armor, and extends Sonic Stun.',
+    maxLevel: 3,
+    costs: [
+      { astralShards: 1, stormAmber: 2 },
+      { apexScales: 2, lumenPearls: 2 },
+      { apexScales: 4, astralShards: 2 },
+    ],
+  },
 ];
+
+export const CODEX_ENTRIES = [
+  {
+    id: 'tulkun_leviathan',
+    category: 'Companion',
+    title: 'Tulkun Sky-Leviathan',
+    text: 'An armored pelagic titan forged for both crushing trenches and upper cloud decks. Paired with Maker Hooks and a sympathetic helm, its broad bow crest can carve cavitation bubbles straight through storm walls.',
+  },
+  {
+    id: 'biome_abyss',
+    category: 'Biome',
+    title: 'Abyssal Ghost-Kelp Trench',
+    text: 'Below -26m lies a hush lit only by swaying ghost-kelp lanterns, colossal mushroom-coral canopies, and volcanic vents whose warm plumes replenish tiring flukes.',
+  },
+  {
+    id: 'biome_reef',
+    category: 'Biome',
+    title: 'Twilight Coral Shallows',
+    text: 'Sun-dappled shelves where dancing caustics spill across drifting amber reefs. Ideal waters for lining up a deep dive or surfacing into a supersonic Mega-Breach.',
+  },
+  {
+    id: 'biome_stratos',
+    category: 'Biome',
+    title: 'Stratospheric Cloud Deck',
+    text: 'High above +85m, wind streams race beneath a ringed gas giant. Sky-soaring leviathans surf thin ion thermals where Storm-Wyrms claim the horizon.',
+  },
+  {
+    id: 'astral_waygate',
+    category: 'Relic',
+    title: 'Ancient Astral Waygate',
+    text: 'Counter-rotating brass-stone astrolabes left by the First Tide-Singers. Threading a living ring slingshots the leviathan forward, refills stamina, and sheds an Astral Shard.',
+  },
+  {
+    id: 'bone_reaver',
+    category: 'Apex Rival',
+    title: 'Abyssal Bone-Reaver',
+    text: 'A serpentine obsidian predator ringed in articulated mandible horns. Watch for its crimson roar telegraph — counter with Whale-Song Sonar (E) to shatter its focus and ram home.',
+  },
+  {
+    id: 'sky_wyrm',
+    category: 'Apex Rival',
+    title: 'Tempest Sky-Wyrm',
+    text: 'Crowned sovereign of the ion clouds with four storm-membrane wings. When its veins crackle bright amber before a dive-sweep, pulse Sonar to open its armored dorsal plates.',
+  },
+  {
+    id: 'harpoon_skiff',
+    category: 'Hostile',
+    title: 'Ironclad Harpoon Dredger',
+    text: 'Outrigger poacher trimarans that track surface breaches with amber searchlights. Snap their lock-on tethers with a hard carve, a deep dive, or a burst of Whale-Song.',
+  },
+  {
+    id: 'gale_raptor',
+    category: 'Hostile',
+    title: 'Gale-Raptor',
+    text: 'Razor-winged aerial scavengers hunting high-altitude thermals in tight packs. A single horn slam, Maker-Hook tear, or Aegis Spire discharge sends them tumbling.',
+  },
+  {
+    id: 'phantom_eel',
+    category: 'Hostile',
+    title: 'Phantom Maw-Eel',
+    text: 'Translucent deep-trench prowlers lit by internal bioluminescent spines. Drawn to noise in the Ghost-Kelp forests, they scatter quickly before a resonant Sonar wave.',
+  },
+];
+
+const VALID_MODES = ['adventure', 'apex', 'peaceful'];
 
 const BOND_TITLES = [
   'Acquainted',
@@ -134,6 +226,8 @@ export class ResourceSystem {
         skySalt: 3,
         coralNectar: 2,
         aetherSpores: 1,
+        apexScales: 0,
+        astralShards: 1,
       },
       meals: [
         { recipeId: 'broth', quality: 'normal', label: 'Pelagic Broth' },
@@ -144,6 +238,7 @@ export class ResourceSystem {
         sail: 0,
         shrine: 0,
         hornPlate: 0,
+        aegis: 0,
       },
       bondLevel: 1,
       bondXP: 0,
@@ -151,6 +246,9 @@ export class ResourceSystem {
       palette: 'sapphire',
       totalGathered: 0,
       totalDistanceMeters: 0,
+      voyageMode: 'adventure',
+      leviathansSlain: 0,
+      codex: ['tulkun_leviathan'],
     };
   }
 
@@ -160,11 +258,17 @@ export class ResourceSystem {
       if (!raw) return;
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object') return;
+      const defaults = this._defaultState();
       this.state = {
-        ...this._defaultState(),
+        ...defaults,
         ...parsed,
-        inventory: { ...this._defaultState().inventory, ...(parsed.inventory || {}) },
-        modules: { ...this._defaultState().modules, ...(parsed.modules || {}) },
+        inventory: { ...defaults.inventory, ...(parsed.inventory || {}) },
+        modules: { ...defaults.modules, ...(parsed.modules || {}) },
+        voyageMode: VALID_MODES.includes(parsed.voyageMode) ? parsed.voyageMode : 'adventure',
+        leviathansSlain: Number.isFinite(parsed.leviathansSlain) ? parsed.leviathansSlain : 0,
+        codex: Array.isArray(parsed.codex)
+          ? [...new Set(['tulkun_leviathan', ...parsed.codex])]
+          : ['tulkun_leviathan'],
       };
     } catch {
       this.state = this._defaultState();
@@ -186,6 +290,23 @@ export class ResourceSystem {
     try {
       localStorage.removeItem(SAVE_KEY);
     } catch {}
+  }
+
+  unlockCodex(id) {
+    const entry = CODEX_ENTRIES.find((c) => c.id === id);
+    if (!entry) return null;
+    if (!Array.isArray(this.state.codex)) this.state.codex = ['tulkun_leviathan'];
+    if (this.state.codex.includes(id)) return null;
+    this.state.codex.push(id);
+    this.save();
+    return entry;
+  }
+
+  setVoyageMode(mode) {
+    if (!VALID_MODES.includes(mode)) return this.state.voyageMode;
+    this.state.voyageMode = mode;
+    this.save();
+    return mode;
   }
 
   addResource(type, qty = 1) {
@@ -250,6 +371,8 @@ export class ResourceSystem {
       speedMult: 1 + (recipe.buff.speedMult - 1) * qMult,
       drainMult: Math.max(0.4, 1 - (1 - recipe.buff.drainMult) * qMult),
       staminaRegen: 1 + (recipe.buff.staminaRegen - 1) * qMult,
+      ramMult: recipe.buff.ramMult ? 1 + (recipe.buff.ramMult - 1) * qMult : 1.0,
+      damageMult: recipe.buff.damageMult ? Math.max(0.35, 1 - (1 - recipe.buff.damageMult) * qMult) : 1.0,
     };
     this.buffTimer = recipe.buff.duration * qMult;
     physics.vitality = Math.min(100, physics.vitality + recipe.buff.heal * qMult);
